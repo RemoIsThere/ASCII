@@ -12,12 +12,13 @@ export interface InspectorPanelProps {
   onChange: (patch: Partial<ConversionSettings>) => void;
   onReset: () => void;
   sourceKind: 'example' | 'video' | 'remote';
-  activeExampleId: ProceduralExampleMeta['id'] | null;
+  activeExampleId: ProceduralExampleMeta['id'] | 'sample' | null;
   videoDuration: number;
   trimStart: number;
   trimEnd: number;
   onTrimChange: (start: number, end: number) => void;
   onSelectExample: (id: ProceduralExampleMeta['id']) => void;
+  onSelectSample: () => void;
   onUploadClick: () => void;
   isConverting: boolean;
 }
@@ -33,6 +34,7 @@ export function InspectorPanel({
   trimEnd,
   onTrimChange,
   onSelectExample,
+  onSelectSample,
   onUploadClick,
   isConverting,
 }: InspectorPanelProps) {
@@ -55,7 +57,19 @@ export function InspectorPanel({
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg bg-[#0D0F12] p-1">
+        <button
+          type="button"
+          onClick={onSelectSample}
+          className={`mt-3 w-full rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E] ${
+            activeExampleId === 'sample'
+              ? 'border-[#22C55E]/70 bg-[#1B1F27] text-[#E8EAEE]'
+              : 'border-[#232832] bg-[#0D0F12] text-[#949EAD] hover:text-[#E8EAEE]'
+          }`}
+        >
+          Example video: Hillside Walk
+        </button>
+
+        <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-lg bg-[#0D0F12] p-1">
           {PROCEDURAL_EXAMPLES.map((ex) => {
             const active = sourceKind === 'example' && activeExampleId === ex.id;
             return (

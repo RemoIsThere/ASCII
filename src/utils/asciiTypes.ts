@@ -156,3 +156,19 @@ export const DEFAULT_SETTINGS: ConversionSettings = {
   invert: false,
   dither: false,
 };
+
+export const SAMPLE_VIDEO_URL = '/assets/aistudio/WhatsApp_Video_2026-12-22_at_10.38.43_PM_20ff9450.mp4';
+export const SAMPLE_REEL_JSON_URL = '/assets/sample-reel.json';
+
+export const SAMPLE_VIDEO_META = {
+  id: 'sample',
+  title: 'Hillside Walk',
+  tagline: 'Portrait video clip converted into truecolor ASCII',
+  duration: 11.17,
+  width: 576,
+  height: 1024,
+  cols: 48,
+  rows: 36,
+  fps: 6,
+  frameCount: 67,
+} as const;

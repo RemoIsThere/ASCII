@@ -12,6 +12,9 @@ import {
   type ConversionSettings,
   DEFAULT_SETTINGS,
   type ReelSummary,
+  SAMPLE_REEL_JSON_URL,
+  SAMPLE_VIDEO_META,
+  SAMPLE_VIDEO_URL,
 } from './utils/asciiTypes';
 import {
   estimateReelBytes,
@@ -67,9 +70,9 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<'studio' | 'examples' | 'commands' | 'export'>('studio');
   const [settings, setSettings] = useState<ConversionSettings>(DEFAULT_SETTINGS);
   const [sourceKind, setSourceKind] = useState<'example' | 'video' | 'remote'>('example');
-  const [activeExampleId, setActiveExampleId] = useState<ProceduralExampleMeta['id'] | null>('torus');
-  const [reelTitle, setReelTitle] = useState('Torus Knot');
-  const [publishedId, setPublishedId] = useState<string | null>('torus');
+  const [activeExampleId, setActiveExampleId] = useState<ProceduralExampleMeta['id'] | 'sample' | null>('sample');
+  const [reelTitle, setReelTitle] = useState<string>(SAMPLE_VIDEO_META.title);
+  const [publishedId, setPublishedId] = useState<string | null>('sample');
   const [isPublished, setIsPublished] = useState(true);
 
   const [videoInfo, setVideoInfo] = useState<DecodedVideoInfo | null>(null);
@@ -156,6 +159,67 @@ export default function App() {
     [settings],
   );
 
+  const revokeBlobUrl = (info: DecodedVideoInfo | null) => {
+    if (info?.objectUrl && info.objectUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(info.objectUrl);
+    }
+  };
+
+  // Load the attached example video with instant pre-converted ASCII frames + live MP4 source
+  const loadSampleVideo = useCallback(async () => {
+    abortRef.current?.abort();
+    setUploadError(null);
+    setPublishError(null);
+
+    const sampleSettings: ConversionSettings = {
+      cols: SAMPLE_VIDEO_META.cols,
+      fps: SAMPLE_VIDEO_META.fps,
+      charset: 'classic',
+      colorMode: 'truecolor',
+      brightness: 4,
+      contrast: 18,
+      invert: false,
+      dither: false,
+    };
+    const sampleInfo: DecodedVideoInfo = {
+      name: SAMPLE_VIDEO_META.title,
+      duration: SAMPLE_VIDEO_META.duration,
+      width: SAMPLE_VIDEO_META.width,
+      height: SAMPLE_VIDEO_META.height,
+      objectUrl: SAMPLE_VIDEO_URL,
+    };
+
+    revokeBlobUrl(videoInfoRef.current);
+    videoInfoRef.current = sampleInfo;
+    setVideoInfo(sampleInfo);
+    setTrimStart(0);
+    setTrimEnd(SAMPLE_VIDEO_META.duration);
+    setSourceKind('video');
+    setActiveExampleId('sample');
+    setReelTitle(SAMPLE_VIDEO_META.title);
+    setSettings(sampleSettings);
+    setRgbaFrames([]);
+    setCurrentFrameIdx(0);
+    setPublishedId('sample');
+    setIsPublished(true);
+    setIsPlaying(true);
+
+    try {
+      const res = await fetch(SAMPLE_REEL_JSON_URL);
+      if (res.ok) {
+        const data = (await res.json()) as AsciiReel;
+        if (data && Array.isArray(data.frames) && data.frames.length > 0) {
+          setActiveReel({ ...data, id: 'sample', isExample: true });
+          return;
+        }
+      }
+    } catch {
+      // Fallback to direct browser decoding if JSON unavailable
+    }
+    await convertVideoWithSettings(sampleInfo, 0, SAMPLE_VIDEO_META.duration, sampleSettings);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Load a published reel from the server (for /r/:id deep links or recent reels list)
   const loadReelById = useCallback(async (id: string) => {
     abortRef.current?.abort();
@@ -169,6 +233,12 @@ export default function App() {
       }
       const data = (await res.json()) as { reel: AsciiReel };
       const reel = data.reel;
+      if (reel.id === 'sample') {
+        await loadSampleVideo();
+        setActiveSection('studio');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       if (reel.isExample && (reel.id === 'torus' || reel.id === 'tunnel' || reel.id === 'orbit')) {
         loadExample(reel.id, true);
         setActiveSection('studio');
@@ -197,22 +267,20 @@ export default function App() {
     } catch {
       setUploadError('Failed to load reel from server.');
     }
-  }, [loadExample]);
+  }, [loadExample, loadSampleVideo]);
 
-  // Initial mount: check URL for /r/:id deep link, otherwise load Torus Knot immediately
+  // Initial mount: check URL for /r/:id deep link, otherwise load the attached example video
   useEffect(() => {
     refreshRecentReels();
     const match = window.location.pathname.match(/^\/r\/([a-z0-9]{4,16})$/i);
     if (match) {
-      loadReelById(match[1].toLowerCase());
+      void loadReelById(match[1].toLowerCase());
     } else {
-      loadExample('torus', true);
+      void loadSampleVideo();
     }
     return () => {
       abortRef.current?.abort();
-      if (videoInfoRef.current?.objectUrl) {
-        URL.revokeObjectURL(videoInfoRef.current.objectUrl);
-      }
+      revokeBlobUrl(videoInfoRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -284,9 +352,7 @@ export default function App() {
       setUploadError(null);
       try {
         const info = await loadVideoMetadata(file);
-        if (videoInfoRef.current?.objectUrl) {
-          URL.revokeObjectURL(videoInfoRef.current.objectUrl);
-        }
+        revokeBlobUrl(videoInfoRef.current);
         videoInfoRef.current = info;
         setVideoInfo(info);
         setSourceKind('video');
@@ -295,7 +361,10 @@ export default function App() {
         const defaultEnd = Math.min(info.duration, 10);
         setTrimStart(0);
         setTrimEnd(defaultEnd);
-        await convertVideoWithSettings(info, 0, defaultEnd, settings);
+        const smartCols = info.height > info.width ? 48 : settings.cols;
+        const smartSettings: ConversionSettings = { ...settings, cols: smartCols };
+        if (smartCols !== settings.cols) setSettings(smartSettings);
+        await convertVideoWithSettings(info, 0, defaultEnd, smartSettings);
       } catch (err) {
         setUploadError(err instanceof Error ? err.message : 'Could not open video.');
       }
@@ -312,7 +381,7 @@ export default function App() {
         (patch.cols !== undefined && patch.cols !== settings.cols) ||
         (patch.fps !== undefined && patch.fps !== settings.fps);
 
-      if (sourceKind === 'example' && activeExampleId) {
+      if (sourceKind === 'example' && activeExampleId && activeExampleId !== 'sample') {
         if (dimsChanged) {
           const meta = PROCEDURAL_EXAMPLES.find((e) => e.id === activeExampleId) || PROCEDURAL_EXAMPLES[0];
           const cols = next.cols;
@@ -348,9 +417,9 @@ export default function App() {
           setIsPublished(false);
         }
       } else if (sourceKind === 'video' && videoInfo) {
-        if (dimsChanged) {
+        if (dimsChanged || rgbaFrames.length === 0) {
           void convertVideoWithSettings(videoInfo, trimStart, trimEnd, next);
-        } else if (rgbaFrames.length > 0 && activeReel) {
+        } else if (activeReel) {
           setActiveReel({
             ...activeReel,
             colorMode: next.colorMode,
@@ -516,7 +585,13 @@ export default function App() {
                     value={reelTitle}
                     onChange={(e) => {
                       setReelTitle(e.target.value);
-                      if (isPublished && publishedId !== 'torus' && publishedId !== 'tunnel' && publishedId !== 'orbit') {
+                      if (
+                        isPublished &&
+                        publishedId !== 'sample' &&
+                        publishedId !== 'torus' &&
+                        publishedId !== 'tunnel' &&
+                        publishedId !== 'orbit'
+                      ) {
                         setIsPublished(false);
                       }
                     }}
@@ -550,7 +625,18 @@ export default function App() {
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setCompareMode(m.id)}
+                        onClick={() => {
+                          setCompareMode(m.id);
+                          if (
+                            m.id !== 'ascii' &&
+                            sourceKind === 'video' &&
+                            videoInfo &&
+                            rgbaFrames.length === 0 &&
+                            !isConverting
+                          ) {
+                            void convertVideoWithSettings(videoInfo, trimStart, trimEnd, settings);
+                          }
+                        }}
                         className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'bg-[#232832] text-[#E8EAEE]'
@@ -753,6 +839,7 @@ export default function App() {
               trimEnd={trimEnd}
               onTrimChange={handleTrimChange}
               onSelectExample={(id) => loadExample(id, true)}
+              onSelectSample={() => void loadSampleVideo()}
               onUploadClick={() => fileInputRef.current?.click()}
               isConverting={isConverting}
             />
@@ -766,13 +853,17 @@ export default function App() {
             loadExample(id, true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onSelectSample={() => {
+            void loadSampleVideo();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           onUploadClick={() => fileInputRef.current?.click()}
         />
 
         <CommandsAndExport
           baseUrl={baseUrl}
           activeReel={activeReel}
-          activeReelId={publishedId || 'torus'}
+          activeReelId={publishedId || 'sample'}
           isPublished={isPublished}
           recentReels={recentReels}
           onLoadReelById={loadReelById}

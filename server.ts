@@ -66,6 +66,19 @@ function resolveSafeReelPath(id: string): string | null {
 }
 
 function seedAndLoadReels(): void {
+  const samplePath = path.resolve(process.cwd(), 'public', 'assets', 'sample-reel.json');
+  if (fs.existsSync(samplePath)) {
+    try {
+      const raw = fs.readFileSync(samplePath, 'utf8');
+      const parsed = JSON.parse(raw) as AsciiReel;
+      if (parsed && isValidReelId(parsed.id) && Array.isArray(parsed.frames)) {
+        reelStore.set(parsed.id, { ...parsed, isExample: true });
+      }
+    } catch {
+      // Ignore unreadable sample file
+    }
+  }
+
   for (const example of PROCEDURAL_EXAMPLES) {
     const reel = buildProceduralReel(example.id);
     reelStore.set(reel.id, reel);

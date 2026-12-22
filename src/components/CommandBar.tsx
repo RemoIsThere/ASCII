@@ -43,7 +43,7 @@ export function CommandBar({
   const [platform, setPlatform] = useState<PlatformId>('unix');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const effectiveId = reelId || 'torus';
+  const effectiveId = reelId || 'sample';
   const isCustomUnpublished = !isPublished && hasReel;
 
   const command =
