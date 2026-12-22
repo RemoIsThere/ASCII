@@ -1,0 +1,6 @@
+{
+  "name": "GlyphCast",
+  "description": "Convert any video into a playable ASCII animation and run it on Windows, macOS, and Linux with one zero-install command.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
